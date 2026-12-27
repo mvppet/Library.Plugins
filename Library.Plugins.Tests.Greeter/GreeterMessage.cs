@@ -1,16 +1,14 @@
 using Library.Plugins.Tests.Contracts;
 
-using Microsoft.Extensions.Options;
-
 using Semver;
 
 namespace Library.Plugins.Tests.Greeter;
 
-internal sealed class GreeterMessage(IOptions<GreeterSettings> settings) : IMessage
+internal sealed class GreeterMessage(GreeterSettings settings) : IMessage
 {
-	public string Text => settings.Value.Text;
+	public string Text => settings.Text;
 
-	public int Repeat => settings.Value.Repeat;
+	public int Repeat => settings.Repeat;
 
 	public Version DependencyVersion => typeof(SemVersion).Assembly.GetName().Version!;
 }

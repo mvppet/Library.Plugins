@@ -1,3 +1,5 @@
+using FluentAssertions;
+
 using Library.Plugins.Tests.Contracts;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -13,17 +15,17 @@ public sealed class PluginSettingsTests
 	{
 		var message = MessageFrom("Production", [], LoadGreeter);
 
-		Assert.Equal("Hello from the plugin's file", message.Text);
-		Assert.Equal(1, message.Repeat);
+		message.Text.Should().Be("Hello from the plugin's file");
+		message.Repeat.Should().Be(1);
 	}
 
 	[Fact]
 	public void The_applications_settings_win_one_value_at_a_time()
 	{
-		var message = MessageFrom("Production", [], LoadGreeter, ("Plugins:Settings:Greeter:Repeat", "3"));
+		var message = MessageFrom("Production", [], LoadGreeter, ("Plugins:Instances:Greeter:Settings:Repeat", "3"));
 
-		Assert.Equal("Hello from the plugin's file", message.Text);
-		Assert.Equal(3, message.Repeat);
+		message.Text.Should().Be("Hello from the plugin's file");
+		message.Repeat.Should().Be(3);
 	}
 
 	[Fact]
@@ -31,18 +33,18 @@ public sealed class PluginSettingsTests
 	{
 		var message = MessageFrom(
 			"Production",
-			["--Plugins:Settings:Greeter:Repeat=9"],
+			["--Plugins:Instances:Greeter:Settings:Repeat=9"],
 			LoadGreeter,
-			("Plugins:Settings:Greeter:Repeat", "3"));
+			("Plugins:Instances:Greeter:Settings:Repeat", "3"));
 
-		Assert.Equal(9, message.Repeat);
+		message.Repeat.Should().Be(9);
 	}
 
 	[Fact]
 	public void A_plugin_can_have_settings_for_one_environment()
 	{
-		Assert.Equal(5, MessageFrom("Staging", [], LoadGreeter).Repeat);
-		Assert.Equal(3, MessageFrom("Staging", [], LoadGreeter, ("Plugins:Settings:Greeter:Repeat", "3")).Repeat);
+		MessageFrom("Staging", [], LoadGreeter).Repeat.Should().Be(5);
+		MessageFrom("Staging", [], LoadGreeter, ("Plugins:Instances:Greeter:Settings:Repeat", "3")).Repeat.Should().Be(3);
 	}
 
 	[Fact]
@@ -52,7 +54,7 @@ public sealed class PluginSettingsTests
 
 		builder.AddPlugins();
 
-		Assert.Null(builder.Configuration["Text"]);
+		builder.Configuration["Text"].Should().BeNull();
 	}
 
 	private static IMessage MessageFrom(string environment, string[] args, params (string, string)[] settings)

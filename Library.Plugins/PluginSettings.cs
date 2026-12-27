@@ -5,14 +5,15 @@ using Microsoft.Extensions.Hosting;
 namespace Library.Plugins;
 
 /// <summary>
-/// Puts a plugin's own appsettings files underneath everything the application has, at Plugins:Settings:{id}.
-/// Anything the application sets there wins, whether from a file, the environment or the command line.
+/// Puts a plugin's own appsettings files underneath everything the application has for one instance of it, at
+/// Plugins:Instances:{instanceName}:Settings. Anything the application sets there wins, whether from a file, the environment or
+/// the command line.
 /// </summary>
 internal static class PluginSettings
 {
-	public static IConfigurationSection Add(IHostApplicationBuilder builder, string id, string folder)
+	public static IConfigurationSection Add(IHostApplicationBuilder builder, string instanceName, string folder)
 	{
-		var section = $"Plugins:Settings:{id}";
+		var section = $"Plugins:Instances:{instanceName}:Settings";
 
 		if (Directory.Exists(folder))
 		{

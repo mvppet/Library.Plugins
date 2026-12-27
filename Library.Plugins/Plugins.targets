@@ -4,11 +4,11 @@
 		For an application that ships plugins. List them and import this file at the end of the application's project:
 
 			<ItemGroup>
-				<Plugin Include="..\My.Plugin\My.Plugin.csproj" Id="MyPlugin" />
+				<Plugin Include="..\My.Plugin\My.Plugin.csproj" Name="MyPlugin" />
 			</ItemGroup>
 			<Import Project="..\..\Library.Plugins\Library.Plugins\Plugins.targets" />
 
-		Building or publishing the application then publishes each plugin into its plugins\{Id} folder.
+		Building or publishing the application then publishes each plugin into its plugins\{Name} folder.
 		This only puts the files there. The application's settings decide which plugins are loaded.
 	-->
 
@@ -21,14 +21,14 @@
 		<PropertyGroup>
 			<_PluginsFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'plugins'))</_PluginsFolder>
 		</PropertyGroup>
-		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Id)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
+		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Name)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
 	</Target>
 
 	<Target Name="PublishPlugins" AfterTargets="Publish" Condition="'@(Plugin)' != ''">
 		<PropertyGroup>
 			<_PluginsFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'plugins'))</_PluginsFolder>
 		</PropertyGroup>
-		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Id)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
+		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Name)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
 	</Target>
 
 </Project>

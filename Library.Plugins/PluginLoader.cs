@@ -5,75 +5,113 @@ using Microsoft.Extensions.Hosting;
 
 namespace Library.Plugins;
 
-internal sealed class PluginLoader
+internal sealed class PluginLoader(IHostApplicationBuilder builder, PluginOptions options, List<PluginLogger> loggers)
 {
-	private readonly IHostApplicationBuilder _builder;
-	private readonly PluginOptions _options;
-	private readonly string _root;
+	// Not the working directory, which for a service is rarely where the application is.
+	private readonly string _root = Path.GetFullPath(options.Folder, AppContext.BaseDirectory);
 
-	public PluginLoader(IHostApplicationBuilder builder, PluginOptions options)
+	private readonly List<IPlugin> _plugins = [];
+	private readonly List<(string Name, Exception Cause)> _problems = [];
+
+	public IReadOnlyList<IPlugin> LoadAll()
 	{
-		_builder = builder;
-		_options = options;
+		var instances = options.Instances.ToLookup(
+			instance => instance.Value?.Plugin ?? instance.Key,
+			instance => instance.Key,
+			StringComparer.OrdinalIgnoreCase);
 
-		// Not the working directory, which for a service is rarely where the application is.
-		_root = Path.GetFullPath(options.Folder, AppContext.BaseDirectory);
-	}
+		var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var instanceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-	public IReadOnlyList<Plugin> LoadAll()
-	{
-		var plugins = new List<Plugin>();
-		var problems = new List<string>();
-		var causes = new List<Exception>();
-		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-		foreach (var id in _options.Load)
+		foreach (var name in options.Load)
 		{
-			try
+			Try(name, () =>
 			{
-				if (!seen.Add(id))
+				if (!names.Add(name))
 				{
 					throw new PluginException("It is listed more than once.");
 				}
 
-				plugins.Add(Load(id));
-			}
-			catch (Exception exception)
+				var folder = FindFolder(name);
+				var constructor = FindConstructor(name, folder);
+
+				// A plugin without named instances runs once, under its own name.
+				foreach (var instanceName in instances[name].DefaultIfEmpty(name))
+				{
+					Try(instanceName, () =>
+					{
+						if (!instanceNames.Add(instanceName))
+						{
+							throw new PluginException("Another plugin's instance already has this name.");
+						}
+
+						_plugins.Add(Create(constructor, instanceName, folder));
+					});
+				}
+			});
+		}
+
+		foreach (var unlisted in instances.Where(plugin => !names.Contains(plugin.Key)))
+		{
+			foreach (var instanceName in unlisted)
 			{
-				problems.Add($"{id}: {exception.Message}");
-				causes.Add(exception);
+				_problems.Add((instanceName, new PluginException($"It uses the plugin {unlisted.Key}, which is not listed in Plugins:Load.")));
 			}
 		}
 
-		if (problems.Count > 0)
+		if (_problems.Count > 0)
 		{
 			throw new PluginException(
-				$"Could not load {problems.Count} of {_options.Load.Count} plugins:{Environment.NewLine}- "
-					+ string.Join($"{Environment.NewLine}- ", problems),
-				new AggregateException(causes));
+				"Some plugins could not be loaded:"
+					+ string.Concat(_problems.Select(problem => $"{Environment.NewLine}- {problem.Name}: {problem.Cause.Message}")),
+				new AggregateException(_problems.Select(problem => problem.Cause)));
 		}
 
-		return plugins;
+		return _plugins;
 	}
 
-	private Plugin Load(string id)
+	private void Try(string name, Action load)
 	{
-		// The name becomes a folder and a settings key, so it must not be able to point anywhere else.
-		if (string.IsNullOrWhiteSpace(id) || id is "." or ".." || id.AsSpan().IndexOfAny("/\\:") >= 0)
+		try
+		{
+			load();
+		}
+		catch (Exception exception)
+		{
+			_problems.Add((name, exception));
+		}
+	}
+
+	private string FindFolder(string name)
+	{
+		// The name must not be able to point anywhere else.
+		if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.AsSpan().IndexOfAny("/\\:") >= 0)
 		{
 			throw new PluginException("This is not a valid plugin name.");
 		}
 
-		var folder = Path.Combine(_root, id);
-		var type = _options.BuiltIn.TryGetValue(id, out var builtIn) ? builtIn : FindPluginType(LoadAssembly(folder));
-		var constructor = type.GetConstructor([typeof(PluginBuilderContext)])
-			?? throw new PluginException($"{type.FullName} needs a public constructor that takes only a {nameof(PluginBuilderContext)}.");
+		return Path.Combine(_root, name);
+	}
 
-		var settings = PluginSettings.Add(_builder, id, folder);
+	private ConstructorInfo FindConstructor(string name, string folder)
+	{
+		var type = options.BuiltIn.TryGetValue(name, out var builtIn)
+			? builtIn
+			: FindPluginType(LoadAssembly(folder));
+
+		return type.GetConstructor([typeof(PluginBuilderContext)])
+			?? throw new PluginException($"{type.FullName} needs a public constructor that takes only a {nameof(PluginBuilderContext)}.");
+	}
+
+	private IPlugin Create(ConstructorInfo constructor, string instanceName, string folder)
+	{
+		var settings = PluginSettings.Add(builder, instanceName, folder);
+		var logger = new PluginLogger(instanceName);
+		loggers.Add(logger);
 
 		try
 		{
-			return (Plugin)constructor.Invoke([new PluginBuilderContext(id, folder, _builder, settings)]);
+			return (IPlugin)constructor.Invoke([new PluginBuilderContext(instanceName, folder, builder, settings, logger)]);
 		}
 		catch (TargetInvocationException exception) when (exception.InnerException is not null)
 		{
@@ -105,11 +143,11 @@ internal sealed class PluginLoader
 	private static Type FindPluginType(Assembly assembly)
 	{
 		var types = assembly.GetExportedTypes()
-			.Where(type => type is { IsClass: true, IsAbstract: false } && type.IsSubclassOf(typeof(Plugin)))
+			.Where(type => type is { IsClass: true, IsAbstract: false } && type.IsAssignableTo(typeof(IPlugin)))
 			.ToList();
 
 		return types.Count == 1
 			? types[0]
-			: throw new PluginException($"{assembly.GetName().Name} should have exactly one public class derived from {nameof(Plugin)}, but has {types.Count}.");
+			: throw new PluginException($"{assembly.GetName().Name} should have exactly one public class that implements {nameof(IPlugin)}, but has {types.Count}.");
 	}
 }

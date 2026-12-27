@@ -25,9 +25,16 @@ public sealed class LightingPlugin : Plugin
 | Member | What it is |
 |---|---|
 | `Services` | The application's services |
-| `Settings` | This plugin's settings, with the application's overrides applied |
+| `Settings` | This instance's settings: the plugin's defaults with the application's overrides applied |
+| `Logger` | This instance's logger (see below) |
 | `Builder` | The whole application builder: configuration, environment, logging |
-| `Id`, `Version`, `Folder` | The plugin's name, version and folder |
+| `InstanceName` | The name of this instance of the plugin |
+| `Id` | A GUID for this instance, new every time the application starts |
+| `Version`, `Folder` | The plugin's version and folder |
+
+`Plugin` implements `IPlugin`, the contract the application sees: `Id`, `InstanceName`, `Version` and `Folder`. A plugin that needs a
+different base class can implement `IPlugin` directly. It still takes only a `PluginBuilderContext` in its constructor,
+which gives it the same services and settings.
 
 An assembly holds exactly one public plugin class. In its project, leave out what the application already has:
 
@@ -54,24 +61,27 @@ List the plugins in the application's `appsettings.json`:
 {
 	"Plugins": {
 		"Load": [ "Lighting" ],
-		"Settings": {
-			"Lighting": { "HoldSeconds": 90 }
+		"Instances": {
+			"Lighting": {
+				"Settings": { "HoldSeconds": 90 }
+			}
 		}
 	}
 }
 ```
 
-- Plugins load in the order listed. One that is in the folder but not listed is not loaded.
+- `Load` says which plugins are used. They load in that order. One that is in the folder but not listed is not loaded.
+- `Instances` is optional. It gives a plugin settings, or uses it more than once (see below).
 - `Plugins:Folder` changes where they are found. The default is `plugins`, beside the application.
 - If any plugin can't be loaded, `AddPlugins` throws a `PluginException` that lists every problem.
-- `PluginCatalogue` is available as a service, and says what is running.
+- `PluginCatalogue` is available as a service, and lists what is running as `IPlugin`.
 
 To ship plugins with the application, add this to the end of its project. Building and publishing then put each plugin
-in `plugins/{Id}`:
+in `plugins/{Name}`:
 
 ```xml
 <ItemGroup>
-	<Plugin Include="..\My.Lighting\My.Lighting.csproj" Id="Lighting" />
+	<Plugin Include="..\My.Lighting\My.Lighting.csproj" Name="Lighting" />
 </ItemGroup>
 <Import Project="..\..\Library.Plugins\Library.Plugins\Plugins.targets" />
 ```
@@ -81,6 +91,67 @@ A plugin can also be compiled in, for tests or for a platform that can't load co
 ```csharp
 builder.AddPlugins(options => options.AddBuiltIn<LightingPlugin>("Lighting"));
 ```
+
+## Using a plugin more than once
+
+Give each use its own name, and say which plugin it is an instance of:
+
+```json
+{
+	"Plugins": {
+		"Load": [ "Mqtt" ],
+		"Instances": {
+			"House": {
+				"Plugin": "Mqtt",
+				"Settings": { "Host": "house.example" }
+			},
+			"Garage": {
+				"Plugin": "Mqtt",
+				"Settings": { "Host": "garage.example", "Port": 8883 }
+			}
+		}
+	}
+}
+```
+
+- Each instance starts from the plugin's own defaults, and has only its own settings on top.
+- `Plugin` can be left out when the instance has the plugin's own name.
+- A plugin with no instances runs once, under its own name. Once it has any, only those run.
+- Instances of one plugin are created in name order, because .NET doesn't keep the order of a settings section.
+
+The plugin has to register its options and services under `InstanceName`, or its instances replace each other's:
+
+```csharp
+public MqttPlugin(PluginBuilderContext context)
+	: base(context)
+{
+	Services.Configure<MqttSettings>(InstanceName, Settings);
+	Services.AddKeyedSingleton<IBroker>(InstanceName, (services, _) =>
+		new Broker(services.GetRequiredService<IOptionsMonitor<MqttSettings>>().Get(InstanceName)));
+}
+```
+
+The rest of the application asks for the one it wants by name:
+
+```csharp
+public sealed class GarageDoor([FromKeyedServices("Garage")] IBroker broker)
+```
+
+## Logging
+
+`Logger` writes to the application's log under `Plugins.{InstanceName}`, so the log shows which instance is speaking, and
+the application can set the level for each one:
+
+```json
+{ "Logging": { "LogLevel": { "Plugins": "Warning", "Plugins.Garage": "Debug" } } }
+```
+
+It can be used in the plugin's constructor. The application has no logging that early, so messages are held and written
+when it starts, with that time on them. If it never starts, they are lost, but the `PluginException` still lists every
+problem.
+
+Pass `Logger` to the plugin's own services when it can be used more than once. Otherwise they can ask for `ILogger<T>` as
+usual.
 
 ## Settings
 
@@ -94,11 +165,11 @@ Later entries win, one value at a time:
 
 1. the plugin's `appsettings.json`
 2. the plugin's `appsettings.{Environment}.json`
-3. everything the application has at `Plugins:Settings:{Id}`, in its usual order: `appsettings.json`, environment
-   variables (`Plugins__Settings__Lighting__HoldSeconds`), command line
+3. everything the application has at `Plugins:Instances:{InstanceName}:Settings`, in its usual order: `appsettings.json`,
+   environment variables (`Plugins__Instances__Lighting__Settings__HoldSeconds`), command line
 
-A plugin's file can only set that plugin's own settings. It is read once, at start-up. As everywhere in .NET, lists are
-merged by position, so an override with fewer items keeps the rest of the original list.
+A plugin's files can only set that plugin's own settings. They are read once, at start-up. As everywhere in .NET, lists
+are merged by position, so an override with fewer items keeps the rest of the original list.
 
 ## Dependencies
 

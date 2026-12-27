@@ -7,9 +7,7 @@ namespace Library.Plugins.Tests;
 internal static class TestApplication
 {
 	public static HostApplicationBuilder Create(params (string Key, string Value)[] settings)
-	{
-		return Create("Production", [], settings);
-	}
+		=> Create("Production", [], settings);
 
 	public static HostApplicationBuilder Create(string environment, string[] args, params (string Key, string Value)[] settings)
 	{

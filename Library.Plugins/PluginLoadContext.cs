@@ -4,20 +4,13 @@ using System.Runtime.Loader;
 namespace Library.Plugins;
 
 /// <summary>Gives a plugin its own dependencies, apart from the ones it has in common with the application.</summary>
-internal sealed class PluginLoadContext : AssemblyLoadContext
+internal sealed class PluginLoadContext(string assemblyPath)
+	: AssemblyLoadContext(Path.GetFileNameWithoutExtension(assemblyPath))
 {
-	private readonly AssemblyDependencyResolver _resolver;
-
-	private PluginLoadContext(string assemblyPath)
-		: base(Path.GetFileNameWithoutExtension(assemblyPath))
-	{
-		_resolver = new AssemblyDependencyResolver(assemblyPath);
-	}
+	private readonly AssemblyDependencyResolver _resolver = new(assemblyPath);
 
 	public static Assembly Load(string assemblyPath)
-	{
-		return new PluginLoadContext(assemblyPath).LoadFromAssemblyPath(assemblyPath);
-	}
+		=> new PluginLoadContext(assemblyPath).LoadFromAssemblyPath(assemblyPath);
 
 	protected override Assembly? Load(AssemblyName assemblyName)
 	{
@@ -31,13 +24,17 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
 		{
 			// The application doesn't have it, or has an older one than the plugin needs.
 			var path = _resolver.ResolveAssemblyToPath(assemblyName);
-			return path is null ? null : LoadFromAssemblyPath(path);
+			return path is null
+				? null
+				: LoadFromAssemblyPath(path);
 		}
 	}
 
 	protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
 	{
 		var path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
-		return path is null ? IntPtr.Zero : LoadUnmanagedDllFromPath(path);
+		return path is null
+			? IntPtr.Zero
+			: LoadUnmanagedDllFromPath(path);
 	}
 }

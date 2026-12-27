@@ -1,3 +1,5 @@
+using FluentAssertions;
+
 using Library.Plugins.Tests.Contracts;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +16,7 @@ public sealed class PluginLoadingTests
 		builder.AddPlugins();
 
 		using var host = builder.Build();
-		Assert.Equal("Goodbye", Assert.Single(host.Services.GetServices<IMessage>()).Text);
+		host.Services.GetServices<IMessage>().Should().ContainSingle().Which.Text.Should().Be("Goodbye");
 	}
 
 	[Fact]
@@ -25,7 +27,7 @@ public sealed class PluginLoadingTests
 		builder.AddPlugins();
 
 		using var host = builder.Build();
-		Assert.Empty(host.Services.GetRequiredService<PluginCatalogue>().Plugins);
+		host.Services.GetRequiredService<PluginCatalogue>().Plugins.Should().BeEmpty();
 	}
 
 	[Fact]
@@ -37,9 +39,20 @@ public sealed class PluginLoadingTests
 
 		using var host = builder.Build();
 		var plugins = host.Services.GetRequiredService<PluginCatalogue>().Plugins;
-		Assert.Equal(["Greeter", "Farewell"], plugins.Select(plugin => plugin.Id));
-		Assert.All(plugins, plugin => Assert.Equal(new Version(1, 0, 0, 0), plugin.Version));
-		Assert.All(plugins, plugin => Assert.True(Directory.Exists(plugin.Folder)));
+		plugins.Select(plugin => plugin.InstanceName).Should().Equal("Greeter", "Farewell");
+		plugins.Should().OnlyContain(plugin => plugin.Version == new Version(1, 0, 0, 0));
+		plugins.Should().OnlyContain(plugin => Directory.Exists(plugin.Folder));
+	}
+
+	[Fact]
+	public void A_plugin_can_implement_the_contract_without_the_base_class()
+	{
+		var builder = TestApplication.Create(("Plugins:Load:0", "Farewell"));
+
+		var plugin = builder.AddPlugins().Plugins.Should().ContainSingle().Subject;
+
+		plugin.Should().NotBeAssignableTo<Plugin>();
+		plugin.InstanceName.Should().Be("Farewell");
 	}
 
 	[Fact]
@@ -50,19 +63,19 @@ public sealed class PluginLoadingTests
 		builder.AddPlugins();
 
 		using var host = builder.Build();
-		Assert.Equal([2, 3], host.Services.GetServices<IMessage>().Select(message => message.DependencyVersion.Major));
+		host.Services.GetServices<IMessage>().Select(message => message.DependencyVersion.Major).Should().Equal(2, 3);
 	}
 
 	[Fact]
 	public void A_plugin_can_be_compiled_in()
 	{
-		var builder = TestApplication.Create(("Plugins:Load:0", "Painter"), ("Plugins:Settings:Painter:Colour", "blue"));
+		var builder = TestApplication.Create(("Plugins:Load:0", "Painter"), ("Plugins:Instances:Painter:Settings:Colour", "blue"));
 
 		var catalogue = builder.AddPlugins(options => options.AddBuiltIn<BuiltInPlugin>("Painter"));
 
-		var plugin = Assert.IsType<BuiltInPlugin>(Assert.Single(catalogue.Plugins));
-		Assert.Equal("blue", plugin.Colour);
-		Assert.Equal("Test Application", plugin.ApplicationName);
+		var plugin = catalogue.Plugins.Should().ContainSingle().Which.Should().BeOfType<BuiltInPlugin>().Subject;
+		plugin.Colour.Should().Be("blue");
+		plugin.ApplicationName.Should().Be("Test Application");
 	}
 
 	[Fact]
@@ -72,6 +85,6 @@ public sealed class PluginLoadingTests
 
 		var catalogue = builder.AddPlugins(options => options.AddBuiltIn<BuiltInPlugin>("Painter"));
 
-		Assert.Empty(catalogue.Plugins);
+		catalogue.Plugins.Should().BeEmpty();
 	}
 }

@@ -4,7 +4,5 @@ public sealed class FaultyPlugin : Plugin
 {
 	public FaultyPlugin(PluginBuilderContext context)
 		: base(context)
-	{
-		throw new InvalidOperationException("The faulty plugin gave up.");
-	}
+		=> throw new InvalidOperationException("The faulty plugin gave up.");
 }

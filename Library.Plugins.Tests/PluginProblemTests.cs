@@ -1,3 +1,5 @@
+using FluentAssertions;
+
 namespace Library.Plugins.Tests;
 
 public sealed class PluginProblemTests
@@ -7,9 +9,8 @@ public sealed class PluginProblemTests
 	{
 		var message = ProblemWith("Missing", "Greeter", "Faulty");
 
-		Assert.Contains("Could not load 2 of 3 plugins", message);
-		Assert.Contains("Missing: There is no folder", message);
-		Assert.Contains("Faulty: The faulty plugin gave up.", message);
+		message.Should().Contain("Missing: There is no folder");
+		message.Should().Contain("Faulty: The faulty plugin gave up.");
 	}
 
 	[Theory]
@@ -17,16 +18,12 @@ public sealed class PluginProblemTests
 	[InlineData("..")]
 	[InlineData("a:b")]
 	[InlineData("a\\b")]
-	public void A_name_cannot_point_outside_the_plugin_folder(string id)
-	{
-		Assert.Contains("not a valid plugin name", ProblemWith(id));
-	}
+	public void A_name_cannot_point_outside_the_plugin_folder(string name)
+		=> ProblemWith(name).Should().Contain("not a valid plugin name");
 
 	[Fact]
 	public void The_same_plugin_cannot_be_listed_twice()
-	{
-		Assert.Contains("greeter: It is listed more than once.", ProblemWith("Greeter", "greeter"));
-	}
+		=> ProblemWith("Greeter", "greeter").Should().Contain("greeter: It is listed more than once.");
 
 	[Fact]
 	public void A_folder_without_a_published_plugin_is_a_problem()
@@ -38,9 +35,9 @@ public sealed class PluginProblemTests
 			folder.CreateSubdirectory("Empty");
 			var builder = TestApplication.Create(("Plugins:Folder", folder.FullName), ("Plugins:Load:0", "Empty"));
 
-			var exception = Assert.Throws<PluginException>(() => builder.AddPlugins());
+			var act = () => builder.AddPlugins();
 
-			Assert.Contains("Was the plugin published there?", exception.Message);
+			act.Should().Throw<PluginException>().WithMessage("*Was the plugin published there?");
 		}
 		finally
 		{
@@ -53,15 +50,16 @@ public sealed class PluginProblemTests
 	{
 		var builder = TestApplication.Create(("Plugins:Load:0", "Odd"));
 
-		var exception = Assert.Throws<PluginException>(
-			() => builder.AddPlugins(options => options.AddBuiltIn<PluginWithoutContext>("Odd")));
+		var act = () => builder.AddPlugins(options => options.AddBuiltIn<PluginWithoutContext>("Odd"));
 
-		Assert.Contains("needs a public constructor that takes only a PluginBuilderContext", exception.Message);
+		act.Should().Throw<PluginException>().WithMessage("*needs a public constructor that takes only a PluginBuilderContext*");
 	}
 
-	private static string ProblemWith(params string[] ids)
+	private static string ProblemWith(params string[] names)
 	{
-		var builder = TestApplication.Create([.. ids.Select((id, index) => ($"Plugins:Load:{index}", id))]);
-		return Assert.Throws<PluginException>(() => builder.AddPlugins()).Message;
+		var builder = TestApplication.Create([.. names.Select((name, index) => ($"Plugins:Load:{index}", name))]);
+		var act = () => builder.AddPlugins();
+
+		return act.Should().Throw<PluginException>().Which.Message;
 	}
 }

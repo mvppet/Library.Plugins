@@ -1,29 +1,28 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Library.Plugins;
 
 /// <summary>
-/// The base of every plugin. A plugin has one public constructor that takes a <see cref="PluginBuilderContext"/>,
+/// The usual base of a plugin. A plugin has one public constructor that takes a <see cref="PluginBuilderContext"/>,
 /// and registers everything it provides there, before the application is built.
 /// </summary>
-public abstract class Plugin
+public abstract class Plugin(PluginBuilderContext context) : IPlugin
 {
-	private readonly PluginBuilderContext _context;
+	private readonly PluginBuilderContext _context = context ?? throw new ArgumentNullException(nameof(context));
 
-	protected Plugin(PluginBuilderContext context)
-	{
-		ArgumentNullException.ThrowIfNull(context);
-		_context = context;
-	}
+	/// <inheritdoc />
+	public Guid Id => _context.Id;
 
-	/// <summary>The name the application loaded this plugin by.</summary>
-	public string Id => _context.Id;
+	/// <inheritdoc />
+	public string InstanceName => _context.InstanceName;
 
+	/// <inheritdoc />
 	public Version Version => GetType().Assembly.GetName().Version ?? new Version();
 
-	/// <summary>Where the plugin's own files are. A plugin that is compiled in may not have this folder.</summary>
+	/// <inheritdoc />
 	public string Folder => _context.Folder;
 
 	/// <summary>The application being built.</summary>
@@ -31,6 +30,12 @@ public abstract class Plugin
 
 	protected IServiceCollection Services => _context.Builder.Services;
 
-	/// <summary>The plugin's own settings, with the application's overrides already applied.</summary>
+	/// <summary>This instance's settings: the plugin's defaults with the application's overrides applied.</summary>
 	protected IConfigurationSection Settings => _context.Settings;
+
+	/// <summary>
+	/// This instance's logger, under the name Plugins.{InstanceName}. What it is given before the application starts is
+	/// held, and written when it does.
+	/// </summary>
+	protected ILogger Logger => _context.Logger;
 }
