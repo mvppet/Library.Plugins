@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/SolutionFiles/">
+    <File Path=".editorconfig" />
+    <File Path=".github/workflows/dotnet-ci.yml" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="Library.Plugins/Library.Plugins.csproj" />
+  <Project Path="Library.Plugins.Tests/Library.Plugins.Tests.csproj" />
+  <Project Path="Library.Plugins.Tests.Contracts/Library.Plugins.Tests.Contracts.csproj" />
+  <Project Path="Library.Plugins.Tests.Farewell/Library.Plugins.Tests.Farewell.csproj" />
+  <Project Path="Library.Plugins.Tests.Faulty/Library.Plugins.Tests.Faulty.csproj" />
+  <Project Path="Library.Plugins.Tests.Greeter/Library.Plugins.Tests.Greeter.csproj" />
+</Solution>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Semver" Version="3.0.0" />
+	</ItemGroup>
+
+	<!-- Leaves out what the application already has. The Greeter keeps its copies, and both must work. -->
+	<ItemGroup>
+		<ProjectReference Include="..\Library.Plugins\Library.Plugins.csproj" Private="false" ExcludeAssets="runtime" />
+		<ProjectReference Include="..\Library.Plugins.Tests.Contracts\Library.Plugins.Tests.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+</Project>
