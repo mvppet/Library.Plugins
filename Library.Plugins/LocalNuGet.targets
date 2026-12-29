@@ -1,0 +1,52 @@
+<Project>
+
+	<!--
+		Used by the LocalNuGet publish profile. Every publish uses the next version number, because NuGet keeps its own copy
+		of any version it has already seen. For another folder, set LocalNuGetFolder as an environment variable.
+	-->
+
+	<PropertyGroup>
+		<LocalNuGetFolder Condition="'$(LocalNuGetFolder)' == ''">D:\Dev\NuGets</LocalNuGetFolder>
+	</PropertyGroup>
+
+	<UsingTask TaskName="NextPackageVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+		<ParameterGroup>
+			<Folder ParameterType="System.String" Required="true" />
+			<PackageId ParameterType="System.String" Required="true" />
+			<Version ParameterType="System.String" Output="true" />
+		</ParameterGroup>
+		<Task>
+			<Using Namespace="System.IO" />
+			<Using Namespace="System.Linq" />
+			<Code Type="Fragment" Language="cs"><![CDATA[
+				var latest = Directory
+					.GetFiles(Folder, PackageId + ".*.nupkg")
+					.Select(path => Path.GetFileNameWithoutExtension(path).Substring(PackageId.Length + 1))
+					.Select(text => System.Version.TryParse(text, out var version) ? version : null)
+					.Max();
+
+				Version = latest == null
+					? "1.0.1"
+					: new System.Version(latest.Major, latest.Minor, latest.Build + 1).ToString();
+			]]></Code>
+		</Task>
+	</UsingTask>
+
+	<Target Name="PackAfterPublish" AfterTargets="Publish" Condition="'$(PackToLocalNuGet)' == 'true'">
+		<Error Condition="!Exists('$(LocalNuGetFolder)')" Text="The folder $(LocalNuGetFolder) doesn't exist." />
+
+		<NextPackageVersion Folder="$(LocalNuGetFolder)" PackageId="$(PackageId)">
+			<Output TaskParameter="Version" PropertyName="_NextVersion" />
+		</NextPackageVersion>
+
+		<!-- Builds it again, so that the assembly has the new version too. -->
+		<MSBuild
+			Projects="$(MSBuildProjectFullPath)"
+			Targets="Pack"
+			Properties="Configuration=Release;Version=$(_NextVersion);PackageOutputPath=$(LocalNuGetFolder)"
+			RemoveProperties="PackToLocalNuGet;WebPublishProfileFile;PublishProfile;PublishProfileFullPath;PublishDir;PublishUrl;DeployOnBuild;NoBuild;_IsPublishing" />
+
+		<Message Importance="high" Text="$(PackageId) $(_NextVersion) is in $(LocalNuGetFolder)" />
+	</Target>
+
+</Project>

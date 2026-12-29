@@ -26,4 +26,6 @@
 		<PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
 	</ItemGroup>
 
+	<Import Project="LocalNuGet.targets" />
+
 </Project>
