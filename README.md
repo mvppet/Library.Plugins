@@ -40,12 +40,13 @@ An assembly holds exactly one public plugin class. In its project, leave out wha
 
 ```xml
 <ItemGroup>
-	<ProjectReference Include="..\..\Library.Plugins\Library.Plugins\Library.Plugins.csproj" Private="false" ExcludeAssets="runtime" />
+	<PackageReference Include="Library.Plugins" Version="1.0.1" ExcludeAssets="runtime" />
 	<None Update="appsettings*.json" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup>
 ```
 
-Do the same for any project of shared contracts. Forgetting only costs disk space.
+Do the same for any package of shared contracts. A project reference needs `Private="false"` as well. Forgetting only
+costs disk space.
 
 ## Running plugins
 
@@ -76,15 +77,16 @@ List the plugins in the application's `appsettings.json`:
 - If any plugin can't be loaded, `AddPlugins` throws a `PluginException` that lists every problem.
 - `PluginCatalogue` is available as a service, and lists what is running as `IPlugin`.
 
-To ship plugins with the application, add this to the end of its project. Building and publishing then put each plugin
-in `plugins/{Name}`:
+To ship plugins with the application, list them in its project. Building and publishing then put each plugin in
+`plugins/{PluginName}`:
 
 ```xml
 <ItemGroup>
-	<Plugin Include="..\My.Lighting\My.Lighting.csproj" Name="Lighting" />
+	<ProjectReference Include="..\My.Lighting\My.Lighting.csproj" PluginName="Lighting" ReferenceOutputAssembly="false" />
 </ItemGroup>
-<Import Project="..\..\Library.Plugins\Library.Plugins\Plugins.targets" />
 ```
+
+`ReferenceOutputAssembly="false"` keeps the plugin's dependencies out of the application. The build stops if it is missing.
 
 A plugin can also be compiled in, for tests or for a platform that can't load code from disk. It still has to be listed:
 
@@ -182,4 +184,32 @@ Plugins can't share types with each other directly. Put a shared contract in a p
 
 ## Using it in another project
 
-There is no NuGet package. Clone this repository beside the other one and use a project reference, as above.
+The library is used as a NuGet package from a folder on your own computer. It isn't on nuget.org.
+
+Make the package first. In Visual Studio, right-click the `Library.Plugins` project and choose Publish, then the
+`LocalNuGet` profile. Or run this:
+
+```bash
+dotnet publish Library.Plugins -p:PublishProfile=LocalNuGet
+```
+
+- Every publish adds the next version, starting at 1.0.1. The projects that use it then need the new number.
+- The folder is `D:\Dev\NuGets`, and has to exist. For another one, set the environment variable `LocalNuGetFolder`.
+
+Tell NuGet about the folder once on each computer, if it doesn't know it yet:
+
+```bash
+dotnet nuget add source "D:\Dev\NuGets" --name Local
+```
+
+Then add the package to the application, and to each plugin as shown above:
+
+```xml
+<PackageReference Include="Library.Plugins" Version="1.0.1" />
+```
+
+A project reference works too. The application then has to import the build steps itself, at the end of its project:
+
+```xml
+<Import Project="..\..\Library.Plugins\Library.Plugins\Plugins.targets" />
+```

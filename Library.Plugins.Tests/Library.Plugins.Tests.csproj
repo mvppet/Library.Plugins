@@ -22,9 +22,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Plugin Include="..\Library.Plugins.Tests.Greeter\Library.Plugins.Tests.Greeter.csproj" Name="Greeter" />
-		<Plugin Include="..\Library.Plugins.Tests.Farewell\Library.Plugins.Tests.Farewell.csproj" Name="Farewell" />
-		<Plugin Include="..\Library.Plugins.Tests.Faulty\Library.Plugins.Tests.Faulty.csproj" Name="Faulty" />
+		<ProjectReference Include="..\Library.Plugins.Tests.Greeter\Library.Plugins.Tests.Greeter.csproj" PluginName="Greeter" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Library.Plugins.Tests.Farewell\Library.Plugins.Tests.Farewell.csproj" PluginName="Farewell" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Library.Plugins.Tests.Faulty\Library.Plugins.Tests.Faulty.csproj" PluginName="Faulty" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
 	<Import Project="..\Library.Plugins\Plugins.targets" />

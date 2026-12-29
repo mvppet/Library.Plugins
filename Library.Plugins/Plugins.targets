@@ -1,34 +1,42 @@
 <Project>
 
 	<!--
-		For an application that ships plugins. List them and import this file at the end of the application's project:
+		For an application that ships plugins. The package brings this in by itself. With a project reference to the library,
+		import it at the end of the application's project:
 
-			<ItemGroup>
-				<Plugin Include="..\My.Plugin\My.Plugin.csproj" Name="MyPlugin" />
-			</ItemGroup>
 			<Import Project="..\..\Library.Plugins\Library.Plugins\Plugins.targets" />
 
-		Building or publishing the application then publishes each plugin into its plugins\{Name} folder.
+		List the plugins as project references with a PluginName:
+
+			<ProjectReference Include="..\My.Plugin\My.Plugin.csproj" PluginName="MyPlugin" ReferenceOutputAssembly="false" />
+
+		Building or publishing the application then publishes each plugin into its plugins\{PluginName} folder.
 		This only puts the files there. The application's settings decide which plugins are loaded.
 	-->
 
-	<!-- Builds the plugins first, without the application referring to their code. -->
+	<!-- Keeps a plugin's files, such as its appsettings.json, out of the application's own folder. -->
 	<ItemGroup>
-		<ProjectReference Include="@(Plugin)" ReferenceOutputAssembly="false" Private="false" />
+		<_Plugin Include="@(ProjectReference->HasMetadata('PluginName'))" />
+		<ProjectReference Update="@(_Plugin)" Private="false" />
 	</ItemGroup>
 
-	<Target Name="CopyPluginsToOutput" AfterTargets="Build" Condition="'@(Plugin)' != ''">
+	<!-- This can't be set here, because NuGet doesn't read this file when it restores. -->
+	<Target Name="CheckPluginReferences" BeforeTargets="ResolveProjectReferences" Condition="'@(_Plugin)' != ''">
+		<Error Condition="'%(_Plugin.ReferenceOutputAssembly)' != 'false'" Text="The reference to the plugin %(_Plugin.PluginName) needs ReferenceOutputAssembly=&quot;false&quot;. Without it, the plugin's dependencies become the application's." />
+	</Target>
+
+	<Target Name="CopyPluginsToOutput" AfterTargets="Build" Condition="'@(_Plugin)' != ''">
 		<PropertyGroup>
 			<_PluginsFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'plugins'))</_PluginsFolder>
 		</PropertyGroup>
-		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Name)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
+		<MSBuild Projects="@(_Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(_Plugin.PluginName)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
 	</Target>
 
-	<Target Name="PublishPlugins" AfterTargets="Publish" Condition="'@(Plugin)' != ''">
+	<Target Name="PublishPlugins" AfterTargets="Publish" Condition="'@(_Plugin)' != ''">
 		<PropertyGroup>
 			<_PluginsFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'plugins'))</_PluginsFolder>
 		</PropertyGroup>
-		<MSBuild Projects="@(Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(Plugin.Name)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
+		<MSBuild Projects="@(_Plugin)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_PluginsFolder)%(_Plugin.PluginName)/" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir;OutputPath" />
 	</Target>
 
 </Project>
